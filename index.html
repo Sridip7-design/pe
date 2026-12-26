@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>R and Machine Learning Advanced Exam</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, Arial, sans-serif; background: #f2f4f8; color: #1d2433; line-height: 1.5; }
+  header { position: sticky; top: 0; background: #1f2a44; color: #fff; padding: 10px 16px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; z-index: 10; }
+  header h1 { font-size: 1.05rem; margin: 0; }
+  main { max-width: 780px; margin: 0 auto; padding: 16px; }
+  .card { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .q { font-weight: 600; margin: 0 0 8px; }
+  pre { background: #eef1f7; padding: 10px; border-radius: 6px; overflow-x: auto; }
+  label { display: block; border: 1px solid #d5dbe7; border-radius: 6px; padding: 8px 10px; margin-top: 8px; cursor: pointer; }
+  label:hover { background: #f5f8ff; }
+  label.correct { background: #e3f6e6; border-color: #2e8b47; }
+  label.wrong { background: #fde8e8; border-color: #c0392b; }
+  .explain { display: none; margin-top: 10px; padding: 8px 10px; background: #fff8e1; border-radius: 6px; }
+  button { background: #2f5bea; color: #fff; border: 0; border-radius: 8px; padding: 12px 24px; font-size: 1rem; cursor: pointer; margin-right: 8px; }
+  #result { font-size: 1.2rem; font-weight: 700; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>R and Machine Learning Advanced Exam</h1>
+  <div>Answered: <span id="count">0</span>/30 &nbsp; Time: <span id="time">45:00</span></div>
+</header>
+<main>
+  <div class="card">30 questions, 1 mark each, no negative marking. You have 45 minutes. The exam submits itself when time ends.</div>
+  <div id="result" class="card hidden"></div>
+  <form id="exam"></form>
+  <button id="submit" type="button">Submit exam</button>
+  <button id="retry" type="button" class="hidden">Try again</button>
+</main>
+<script>
+// Each item: [question, code, [correct, wrong, wrong, wrong], explanation]
+const Q = [
+["What does the last line usually return?", "set.seed(42)\na <- sample(10)\nb <- sample(10)\nidentical(a, b)",
+ ["FALSE, because the generator state advances after the first call","TRUE, because one seed fixes every call to the same output","NA, because a seed applies to only one call","An error, because the seed must be reset first"],
+ "The seed fixes the whole random sequence, not each call. Run set.seed(42) again before b to get identical results."],
+["What are the two values printed?", "x <- iris[iris$Species != \"setosa\", ]\nlength(unique(x$Species))\nnlevels(x$Species)",
+ ["2 and 3","2 and 2","3 and 3","3 and 2"],
+ "Filtering rows does not drop unused factor levels. Use droplevels() for that."],
+["What is returned?", "df <- data.frame(a = c(1, NA, 3, 4), b = c(NA, 2, 3, 4))\nnrow(na.omit(df))",
+ ["2","3","4","1"],
+ "na.omit() removes every row with at least one NA, so rows 1 and 2 are removed."],
+["What is returned?", "mean(c(2, 4, NA, 9), na.rm = TRUE)",
+ ["5","3.75","NA","4"],
+ "NA is removed first, so the mean is (2 + 4 + 9) / 3 = 5."],
+["What values does this produce?", "x <- c(2, 4, 6)\nas.numeric(scale(x))",
+ ["-1, 0, 1","-2, 0, 2","0, 0.5, 1","-1.22, 0, 1.22"],
+ "The mean is 4 and the sample standard deviation is 2."],
+["Training data was standardised with tr <- scale(train). How should numeric test data be standardised?", "",
+ ["Use the center and scale saved in the attributes of tr","Call scale(test) using its own mean and standard deviation","Combine train and test, then call scale() once","Call scale(test) and then add the training mean"],
+ "Test data must be transformed with parameters learned from training data only."],
+["In stats::kmeans() in R, which argument sets the number of random starting configurations?", "",
+ ["nstart","n_init","iter.max","centers"],
+ "R uses nstart. n_init is the name used in Python's scikit-learn."],
+["If K-means finds the global optimum for every K, what happens to the minimum WCSS as K increases?", "",
+ ["It never increases, and reaches 0 when each distinct point has its own cluster","It falls to a minimum at the true K and then rises","It stays constant after the elbow point","It increases because there are more centroids"],
+ "More clusters can never make the best possible fit worse, so WCSS alone cannot choose K."],
+["Lloyd's K-means runs on 1, 2, 3, 10, 11, 12 with K = 2 and starting centroids 1 and 2. What are the final centroids?", "",
+ ["2 and 11","1 and 7.6","1.5 and 9","3 and 10"],
+ "First update gives 1 and 7.6. Points 2 and 3 then move to the first cluster, giving 2 and 11."],
+["What is the total WCSS for the clusters {1, 2, 3} and {10, 11, 12}?", "",
+ ["4","2","6","121.5"],
+ "Each cluster contributes 1 + 0 + 1 = 2."],
+["For one point, mean distance within its own cluster is a = 4 and mean distance to the nearest other cluster is b = 2. What is its silhouette value?", "",
+ ["-0.5","0.5","-1","2"],
+ "s = (b - a) / max(a, b) = -2 / 4. A negative value suggests the point may be in the wrong cluster."],
+["A classifier gives TP = 40, FN = 10, FP = 20, TN = 930. What is the F1 score (approximately)?", "",
+ ["0.73","0.67","0.80","0.97"],
+ "Precision = 40/60 and recall = 40/50, so F1 = 80/110 = 0.727."],
+["Only 1% of cases are positive. A model predicts negative for everyone. Which result is correct?", "",
+ ["Accuracy 99%, recall 0%","Accuracy 99%, recall 99%","Accuracy 1%, recall 0%","Accuracy 50%, recall 50%"],
+ "It gets all negatives right and finds no positives."],
+["For a two-class factor with levels c(\"No\", \"Yes\"), what does caret::confusionMatrix() treat as positive by default?", "",
+ ["\"No\", the first factor level","\"Yes\", the second factor level","The less frequent class","The class predicted most often"],
+ "Set positive = \"Yes\" when Yes is the class of interest."],
+["In a logistic regression, the coefficient of x is 0.7. What does a one-unit increase in x do, holding other variables fixed?", "",
+ ["Multiplies the odds by about 2.01","Adds 0.7 to the probability","Multiplies the probability by 0.7","Adds about 2.01 to the odds"],
+ "The effect on the odds is multiplication by exp(0.7)."],
+["What does this return for a binomial glm when type is not given?", "predict(glm_model, newdata = df)",
+ ["Values on the log-odds scale","Probabilities between 0 and 1","Class labels 0 and 1","Deviance residuals"],
+ "The default is type = \"link\"."],
+["The classification threshold is lowered from 0.5 to 0.3, using the same predicted probabilities. Which statement must be true?", "",
+ ["Recall cannot decrease","Precision must decrease","Accuracy must increase","False positives must decrease"],
+ "More cases are predicted positive, so true positives cannot fall. Precision and accuracy can move either way."],
+["A PCA gives these standard deviations. What share of total variance does PC1 explain?", "p$sdev\n# 3 2 1 1 1",
+ ["56.25%","37.5%","60%","45%"],
+ "Variances are the squares: 9 / (9 + 4 + 1 + 1 + 1) = 9/16."],
+["What are the default settings of prcomp() for numeric matrix input?", "",
+ ["center = TRUE, scale. = FALSE","center = TRUE, scale. = TRUE","center = FALSE, scale. = TRUE","center = FALSE, scale. = FALSE"],
+ "Scaling must be requested with scale. = TRUE."],
+["What is the sample correlation between PC1 and PC2 scores from the data used to fit the PCA (both with non-zero variance)?", "",
+ ["0","1","It equals the largest correlation among the original features","It equals the ratio of the two eigenvalues"],
+ "Principal component scores are uncorrelated."],
+["You use scaling, then PCA, then KNN, evaluated by 10-fold cross-validation. Where should scaling and PCA be fitted?", "",
+ ["Separately inside each set of training folds","Once on the full dataset before splitting","Separately on each validation fold","Once on all the validation folds combined"],
+ "Fitting on the full data lets information from validation folds leak into training."],
+["You try 50 values of K and report the best test-set accuracy as the final performance. What is the main problem?", "",
+ ["The estimate is likely to be optimistic because the test set was used for tuning","The estimate is always too low","K-fold cross-validation can no longer be run","KNN cannot be evaluated on a test set"],
+ "Tune on validation data or with cross-validation, and keep the test set for the final check."],
+["With K = 1 KNN, Euclidean distance and no duplicate feature rows, what is the accuracy on the training data itself?", "",
+ ["100%","50%","It equals the test accuracy","It equals the majority class share"],
+ "Each training point is its own nearest neighbour. This says nothing about generalisation."],
+["Training points (value, class): (1,A), (2,A), (4,B), (5,B), (6,B). How is x = 2.6 classified?", "",
+ ["A with K = 3, B with K = 5","B with K = 3, A with K = 5","A with both K = 3 and K = 5","B with both K = 3 and K = 5"],
+ "The three nearest are 2 (A), 4 (B), 1 (A). All five points contain three B and two A."],
+["What is the Gini impurity of a node with 8 samples of class A and 2 of class B?", "",
+ ["0.32","0.16","0.20","0.50"],
+ "1 - (0.8² + 0.2²) = 0.32."],
+["A split sends 6 samples (all A) left, and 4 samples (1 A, 3 B) right. What is the weighted Gini impurity?", "",
+ ["0.15","0.375","0.1875","0.42"],
+ "Left is 0. Right is 0.375 and has weight 0.4, giving 0.15."],
+["A pure-noise predictor is added to an lm() model with an intercept, fitted on the same rows. What is guaranteed for training data?", "",
+ ["R² will not decrease, but adjusted R² may decrease","R² and adjusted R² will both decrease","Adjusted R² will increase","Test error will decrease"],
+ "Least squares can always give the new variable a zero coefficient. Adjusted R² penalises extra terms."],
+["For numeric x1 and x2, which terms are fitted besides the intercept?", "lm(y ~ x1 * x2, data = df)",
+ ["x1, x2 and x1:x2","Only the product x1:x2","Only x1 and x2","x1, x2, x1² and x2²"],
+ "In R formulas, a*b means a + b + a:b."],
+["Points 0, 2, 5, 9 are clustered using complete linkage. At which heights do the merges occur?", "",
+ ["2, 4, 9","2, 3, 4","2, 5, 9","2, 4, 7"],
+ "Merge 0 and 2 (height 2), then 5 and 9 (height 4), then both groups (height 9). Single linkage would give 2, 3, 4."],
+["An lm() model was trained with a factor predictor city having levels Delhi and Pune. newdata contains \"Surat\". What does predict() do?", "",
+ ["Stops with an error about new factor levels","Uses the average of Delhi and Pune","Treats Surat as the reference level","Silently removes the city term"],
+ "The model has no coefficient for an unseen level."]
+];
+
+const form = document.getElementById("exam");
+const $ = id => document.getElementById(id);
+let seconds, timer, done;
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+function start() {
+  form.innerHTML = "";
+  done = false;
+  seconds = 45 * 60;
+  Q.forEach(([q, code, opts, why], i) => {
+    const card = el("div", "", "card");
+    card.appendChild(el("p", (i + 1) + ". " + q, "q"));
+    if (code) card.appendChild(el("pre", code));
+    const order = [0, 1, 2, 3];
+    for (let j = 3; j > 0; j--) {
+      const k = Math.floor(Math.random() * (j + 1));
+      [order[j], order[k]] = [order[k], order[j]];
+    }
+    order.forEach(n => {
+      const label = el("label");
+      const input = el("input");
+      input.type = "radio";
+      input.name = "q" + i;
+      input.value = n;
+      label.append(input, " " + opts[n]);
+      card.appendChild(label);
+    });
+    card.appendChild(el("div", "Explanation: " + why, "explain"));
+    form.appendChild(card);
+  });
+  $("count").textContent = 0;
+  $("result").classList.add("hidden");
+  $("submit").classList.remove("hidden");
+  $("retry").classList.add("hidden");
+  clearInterval(timer);
+  const end = Date.now() + seconds * 1000;
+  showTime();
+  timer = setInterval(() => {
+    seconds = Math.max(0, Math.round((end - Date.now()) / 1000));
+    showTime();
+    if (seconds === 0) finish();
+  }, 1000);
+}
+
+function showTime() {
+  $("time").textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
+function finish() {
+  if (done) return;
+  done = true;
+  clearInterval(timer);
+  let score = 0;
+  [...form.children].forEach((card, i) => {
+    card.querySelectorAll("input").forEach(input => {
+      input.disabled = true;
+      if (input.value === "0") input.parentElement.classList.add("correct");
+      if (input.checked) {
+        if (input.value === "0") score++;
+        else input.parentElement.classList.add("wrong");
+      }
+    });
+    card.querySelector(".explain").style.display = "block";
+  });
+  $("result").textContent = "Your score: " + score + "/30 (" + Math.round(score / 30 * 100) + "%)";
+  $("result").classList.remove("hidden");
+  $("submit").classList.add("hidden");
+  $("retry").classList.remove("hidden");
+  window.scrollTo(0, 0);
+}
+
+form.addEventListener("change", () => {
+  $("count").textContent = form.querySelectorAll("input:checked").length;
+});
+$("submit").addEventListener("click", () => {
+  const left = 30 - form.querySelectorAll("input:checked").length;
+  if (left === 0 || confirm(left + " question(s) unanswered. Submit anyway?")) finish();
+});
+$("retry").addEventListener("click", () => { start(); window.scrollTo(0, 0); });
+start();
+</script>
+</body>
+</html>
